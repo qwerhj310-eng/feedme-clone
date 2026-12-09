@@ -1,0 +1,538 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>FeedMe prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: the project's own, or this minimal set as-is ── */
+  :root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.625rem;
+    --font: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", sans-serif; /* substitution: project font is Geist via next/font (network) */
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  :root.sh-theme-dark, body.sh-theme-dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+
+  /* ── product (feedme: URL → Markdown) ── */
+  body { background: var(--background); color: var(--foreground); font-family: var(--font); }
+  .sh-stage { background: var(--background); }
+  .app { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; padding: 8px 0 32px }
+  .app-head { display: flex; align-items: center; justify-content: space-between; gap: 12px }
+  .brand { font-size: 18px; font-weight: 600; letter-spacing: -.01em; display: flex; align-items: baseline; gap: 8px }
+  .brand small { font-weight: 400; color: var(--muted-foreground); font-size: 13px }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 12px;
+    border-radius: calc(var(--radius) * .8); border: 1px solid transparent; font: 500 14px var(--font); cursor: pointer;
+    background: var(--primary); color: var(--primary-foreground); white-space: nowrap }
+  .btn:hover { opacity: .88 }
+  .btn:disabled { opacity: .5; cursor: not-allowed }
+  .btn.outline { background: var(--background); color: var(--foreground); border-color: var(--border); box-shadow: 0 1px 2px #0000000d }
+  .sh-theme-dark .btn.outline { background: var(--input); border-color: var(--border) }
+  .btn.ghost { background: transparent; color: var(--foreground) }
+  .btn.ghost:hover { background: var(--muted); opacity: 1 }
+  .btn.icon { width: 36px; padding: 0 }
+  .btn svg { width: 16px; height: 16px; flex: none }
+  .card { background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.4); }
+  .card-pad { padding: 20px }
+  .field { display: flex; gap: 8px; align-items: stretch }
+  .input-wrap { position: relative; flex: 1; min-width: 0 }
+  .input { width: 100%; height: 40px; padding: 0 40px 0 12px; border: 1px solid var(--input); border-radius: calc(var(--radius) * .8);
+    background: transparent; color: var(--foreground); font: 14px var(--font); outline: none }
+  .input:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 40%, transparent) }
+  .input[aria-invalid="true"] { border-color: var(--destructive); box-shadow: 0 0 0 3px color-mix(in oklch, var(--destructive) 18%, transparent) }
+  .input-clear { position: absolute; right: 4px; top: 4px; height: 32px; width: 32px; padding: 0 }
+  .field .btn { height: 40px }
+  .help { font-size: 13px; color: var(--muted-foreground); margin: 8px 2px 0 }
+  .help.err { color: var(--destructive) }
+  .alert { display: flex; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: calc(var(--radius) * 1.2); font-size: 14px; line-height: 1.5; align-items: flex-start }
+  .alert svg { width: 18px; height: 18px; flex: none; margin-top: 2px }
+  .alert b { display: block; font-weight: 600 }
+  .alert span { color: var(--muted-foreground) }
+  .alert.destructive { border-color: color-mix(in oklch, var(--destructive) 40%, transparent); color: var(--destructive) }
+  .alert.destructive span { color: color-mix(in oklch, var(--destructive) 80%, var(--foreground)) }
+  .alert { flex-wrap: wrap }
+  .alert > div { flex: 1 1 200px; min-width: 0 }
+  .alert .retry { margin-left: auto; align-self: center }
+  .skel { background: var(--muted); border-radius: 6px; animation: pulse 1.4s ease-in-out infinite }
+  @keyframes pulse { 50% { opacity: .5 } }
+  .res-head { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: flex-start; padding: 20px 20px 16px; border-bottom: 1px solid var(--border) }
+  .res-head h1 { font-size: 22px; line-height: 1.3; font-weight: 600; letter-spacing: -.015em; margin: 0 0 6px; text-wrap: balance }
+  .res-meta { font-size: 13px; color: var(--muted-foreground); display: flex; gap: 6px; flex-wrap: wrap }
+  .res-actions { display: flex; gap: 8px; flex-wrap: wrap }
+  .md { padding: 20px; font-size: 15px; line-height: 1.75; overflow-wrap: anywhere }
+  .md h2 { font-size: 18px; margin: 24px 0 8px; font-weight: 600; letter-spacing: -.01em }
+  .md h2:first-child { margin-top: 0 }
+  .md p { margin: 0 0 14px }
+  .md ul { margin: 0 0 14px; padding-left: 22px }
+  .md li { margin: 2px 0 }
+  .md a { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px }
+  .md blockquote { margin: 0 0 14px; padding: 2px 0 2px 14px; border-left: 3px solid var(--border); color: var(--muted-foreground) }
+  .md code { font-family: var(--mono); font-size: .9em; background: var(--muted); padding: 1px 6px; border-radius: 5px }
+  .md pre { background: var(--muted); border-radius: calc(var(--radius) * .8); padding: 12px 14px; overflow-x: auto; margin: 0 0 14px }
+  .md pre code { background: none; padding: 0; font-size: 13px; line-height: 1.6 }
+  .md-scroll { max-height: 420px; overflow-y: auto }
+  .sec-title { font-size: 15px; font-weight: 600; margin: 0 0 4px }
+  .sec-sub { font-size: 13px; color: var(--muted-foreground); margin: 0 0 14px }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px }
+  .chip { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--background); color: var(--foreground); font: 13px var(--font); cursor: pointer }
+  .chip:hover { background: var(--muted) }
+  .chip[aria-pressed="true"] { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary) }
+  .custom { margin-top: 12px }
+  .custom textarea { width: 100%; min-height: 72px; padding: 10px 12px; border: 1px solid var(--input); border-radius: calc(var(--radius) * .8); background: transparent; color: var(--foreground); font: 14px/1.5 var(--font); resize: vertical; outline: none }
+  .custom textarea:focus-visible { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 40%, transparent) }
+  .send { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px }
+  .send .btn { flex: 1 1 160px; height: 40px }
+  .handoff { margin-top: 14px }
+  .toast { position: sticky; bottom: 12px; align-self: center; background: var(--foreground); color: var(--background); padding: 9px 14px; border-radius: 999px; font-size: 13px; box-shadow: 0 6px 20px #0003; margin-top: -8px }
+  @media (max-width: 520px) { .field { flex-wrap: wrap } .field #go { flex: 1 } .res-head h1 { font-size: 19px } }
+  .sh-vp-390 .field { flex-wrap: wrap } .sh-vp-390 .field #go { flex: 1 }
+  .sh-vp-390 .res-head h1 { font-size: 19px }
+  .sh-vp-390 .card-pad, .sh-vp-390 .md, .sh-vp-390 .res-head { padding-left: 16px; padding-right: 16px }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+  <section data-screen="convert" data-title="URL 변환" data-states="변환 중,결과 (짧은 글),결과 (긴 글),잘못된 URL,가져오기 실패,본문 없음">
+    <div class="app">
+      <header class="app-head" data-component="Header">
+        <div class="brand">FeedMe <small>URL → Markdown → LLM</small></div>
+        <button class="btn ghost icon" id="theme-btn" data-component="Button" aria-label="다크모드 전환" title="다크모드 전환"></button>
+      </header>
+
+      <section data-component="Field">
+        <div class="field">
+          <div class="input-wrap">
+            <input class="input" id="url" data-component="Input" type="text" inputmode="url" autocomplete="off" placeholder="https://example.com/article 주소를 붙여넣으세요" aria-label="변환할 URL">
+            <button class="btn ghost icon input-clear" id="clear" data-component="Button" aria-label="지우기" title="지우기" hidden></button>
+          </div>
+          <button class="btn" id="go" data-component="Button" disabled>변환</button>
+        </div>
+        <p class="help" id="help">웹 페이지 주소를 붙여넣으면 본문만 Markdown으로 바꿔 드립니다.</p>
+      </section>
+
+      <div id="status"></div>
+
+      <article class="card" id="result" data-component="Card" hidden>
+        <header class="res-head">
+          <div style="min-width:0">
+            <h1 id="r-title"></h1>
+            <div class="res-meta" id="r-meta"></div>
+          </div>
+        </header>
+        <div class="md md-scroll" id="r-md"></div>
+      </article>
+
+      <section class="card" id="send" data-component="Card" hidden>
+        <div class="card-pad" style="border-bottom:1px solid var(--border)">
+          <h2 class="sec-title">Markdown 가져가기</h2>
+          <p class="sec-sub" style="margin-bottom:12px">프롬프트 없이 본문만 내보냅니다.</p>
+          <div class="send" style="margin-top:0">
+            <button class="btn outline" id="copy" data-component="Button"></button>
+            <button class="btn outline" id="dl" data-component="Button"></button>
+          </div>
+        </div>
+        <div class="card-pad">
+        <h2 class="sec-title">LLM으로 보내기</h2>
+        <p class="sec-sub">프롬프트를 고르면 본문 앞에 붙습니다. 고르지 않으면 본문만 넘어갑니다.</p>
+        <div class="chips" id="chips" role="group" aria-label="프롬프트">
+          <button class="chip" data-component="Toggle" aria-pressed="false" data-p="요약해줘">요약해줘</button>
+          <button class="chip" data-component="Toggle" aria-pressed="false" data-p="한국어로 번역해줘">한국어로 번역해줘</button>
+          <button class="chip" data-component="Toggle" aria-pressed="false" data-p="쉽게 설명해줘">쉽게 설명해줘</button>
+          <button class="chip" data-component="Toggle" aria-pressed="false" data-p="__custom">직접 입력</button>
+        </div>
+        <div class="custom" id="custom" hidden>
+          <textarea id="custom-text" data-component="Textarea" placeholder="예: 핵심만 세 줄로 정리하고, 실행할 일을 따로 뽑아줘" aria-label="직접 입력 프롬프트"></textarea>
+          <p class="help">이번 한 번만 쓰이고 저장되지 않습니다.</p>
+        </div>
+        <div class="send">
+          <button class="btn" id="chatgpt" data-component="Button"></button>
+          <button class="btn" id="claude" data-component="Button"></button>
+        </div>
+        <div class="alert handoff" id="handoff" data-component="Alert" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+          <div><b id="handoff-title"></b><span>본문이 길어 링크에 담을 수 없습니다. 프롬프트와 본문 전체를 복사해 두었으니, 열린 탭의 입력창에서 Ctrl+V로 붙여넣으세요.</span></div>
+        </div>
+      </div>
+      </section>
+      <div class="toast" id="toast" hidden></div>
+    </div>
+  </section>
+</main>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+</script>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ic = {
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+    dl: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 21h16"/></svg>',
+    ext: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M8 7h9v9"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
+    sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>'
+  };
+  $('clear').innerHTML = ic.x;
+  $('copy').innerHTML = ic.copy + '복사하기';
+  $('dl').innerHTML = ic.dl + '.md 다운로드';
+  $('chatgpt').innerHTML = 'ChatGPT로 열기' + ic.ext;
+  $('claude').innerHTML = 'Claude로 열기' + ic.ext;
+
+  const SHORT = {
+    url: 'https://stephango.com/saw', title: '톱을 쓰되, 톱을 두려워하라', author: 'Steph Ango', site: 'stephango.com', words: 143,
+    md: '<p>목공 수업에서 테이블 쏘 사용법을 배울 때, 선생님은 이 기계가 손가락을 자르고 싶어 한다는 점을 강조했습니다. <strong>톱을 두려워하세요.</strong></p><p>강력한 도구는 강력한 일을 해냅니다. 손으로 만든 목가구를 만들고 싶다면 날카로운 도구와 가까워질 수밖에 없고, 그만큼 조심해야 합니다.</p><h2>두려움은 기술입니다</h2><p>두려움은 위험을 무시하지 않게 해 주는 감각입니다. 두려워하는 사람은 보호구를 쓰고, 손 위치를 확인하고, 서두르지 않습니다.</p><ul><li>도구가 할 수 있는 일을 알고 있기</li><li>실수가 났을 때의 비용을 상상하기</li><li>속도보다 순서를 지키기</li></ul><blockquote>능숙해질수록 두려움을 잃기 쉽습니다. 그래서 더 의식해야 합니다.</blockquote>'
+  };
+  const LONG = {
+    url: 'https://en.wikipedia.org/wiki/Markdown', title: 'Markdown', author: 'Wikipedia contributors', site: 'Wikipedia', words: 2922,
+    md: '<p><strong>Markdown</strong> is a <a href="#">lightweight markup language</a> for creating formatted text using a plain-text editor. John Gruber created Markdown in 2004 as an easy-to-read markup language.</p><h2>History</h2><p>Gruber developed the language with Aaron Swartz, who contributed the syntax. The goal was a format that is readable as-is, without looking like it has been marked up with tags or formatting instructions.</p><h2>Syntax</h2><p>Headings, emphasis, lists, links, and code blocks use ordinary punctuation:</p><pre><code># Heading\n\n*emphasis*, **strong**\n\n- list item\n- another item\n\n[link text](https://example.com)</code></pre><p>Several implementations extend the original specification with tables, footnotes, task lists, and fenced code blocks.</p><h2>Variants</h2><p>Because the original description left ambiguities, a number of dialects appeared. CommonMark, started in 2014, defines a strongly specified, highly compatible syntax and a reference test suite.</p><ul><li>CommonMark</li><li>GitHub Flavored Markdown</li><li>MultiMarkdown</li><li>Pandoc Markdown</li></ul><h2>Adoption</h2><p>Markdown is widely used in blogging, instant messaging, online forums, collaborative software, documentation pages, and readme files. In recent years it has also become a common format for text handed to large language models.</p><p>Many articles run to tens of thousands of characters, which is far beyond what fits in a URL query string.</p><h2>See also</h2><ul><li>Lightweight markup language</li><li>Comparison of document markup languages</li><li>reStructuredText</li></ul>'
+  };
+
+  let data = null, prompt = null, busy = false, toastT;
+  const url = $('url');
+
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 2200); }
+  function setHelp(msg, err) { const h = $('help'); h.textContent = msg; h.className = 'help' + (err ? ' err' : ''); url.setAttribute('aria-invalid', err ? 'true' : 'false'); }
+  function syncInput() { $('clear').hidden = !url.value; $('go').disabled = busy || !url.value.trim(); }
+  function setStatus(html) { $('status').innerHTML = html; }
+  function hideResult() { $('result').hidden = true; $('send').hidden = true; $('handoff').hidden = true; }
+
+  function reset() {
+    data = null; prompt = null; busy = false; url.value = '';
+    $('custom-text').value = ''; $('custom').hidden = true;
+    document.querySelectorAll('#chips .chip').forEach(c => c.setAttribute('aria-pressed', 'false'));
+    setStatus(''); hideResult();
+    setHelp('웹 페이지 주소를 붙여넣으면 본문만 Markdown으로 바꿔 드립니다.');
+    $('go').innerHTML = '변환'; syncInput();
+  }
+
+  function loading() {
+    busy = true; hideResult(); setHelp('웹 페이지 주소를 붙여넣으면 본문만 Markdown으로 바꿔 드립니다.');
+    $('go').innerHTML = '변환 중…'; syncInput();
+    setStatus('<div class="card card-pad" data-component="Skeleton"><div class="skel" style="height:24px;width:60%"></div><div class="skel" style="height:14px;width:30%;margin:12px 0 22px"></div><div class="skel" style="height:14px;margin-bottom:10px"></div><div class="skel" style="height:14px;margin-bottom:10px;width:92%"></div><div class="skel" style="height:14px;width:76%"></div></div>');
+  }
+  function done() { busy = false; $('go').innerHTML = '변환'; syncInput(); }
+
+  function showResult(d) {
+    data = d; done(); setStatus('');
+    $('r-title').textContent = d.title;
+    $('r-meta').innerHTML = [d.author ? '<span>' + d.author + '</span>' : '', '<span>·</span>', '<span>' + d.site + '</span>', '<span>·</span>', '<span>' + d.words.toLocaleString() + '단어</span>'].filter(Boolean).join(' ');
+    $('r-md').innerHTML = d.md; $('r-md').scrollTop = 0;
+    $('result').hidden = false; $('send').hidden = false; $('handoff').hidden = true;
+    if (!url.value) url.value = d.url; syncInput();
+  }
+  function showError(kind) {
+    done(); hideResult();
+    const t = kind === 'empty' ? '이 페이지에서 본문을 찾지 못했습니다' : '페이지를 가져오지 못했습니다';
+    const m = kind === 'empty' ? '자바스크립트로 화면을 그리는 페이지는 본문을 읽을 수 없습니다. 다른 주소로 다시 시도해 보세요.' : '서버가 응답하지 않았거나 접근이 막혀 있습니다 (시간 초과 15초). 주소를 확인하고 다시 시도해 보세요.';
+    setStatus('<div class="alert destructive" data-component="Alert" role="alert">' + ic.warn + '<div><b>' + t + '</b><span>' + m + '</span></div><button class="btn outline retry" id="retry" data-component="Button">다시 시도</button></div>');
+    $('retry').onclick = convert;
+  }
+
+  function convert() {
+    const v = url.value.trim();
+    if (!/^https?:\/\/[^\s/.]+\.[^\s]+$/i.test(v)) { hideResult(); setStatus(''); setHelp('http:// 또는 https://로 시작하는 올바른 주소를 입력해 주세요.', true); window.prototypeShell.setState('잘못된 URL'); return; }
+    window.prototypeShell.setState('변환 중'); loading();
+    setTimeout(() => {
+      if (/fail/.test(v)) { window.prototypeShell.setState('가져오기 실패'); showError('fetch'); }
+      else if (/spa/.test(v)) { window.prototypeShell.setState('본문 없음'); showError('empty'); }
+      else if (/wikipedia/.test(v)) { window.prototypeShell.setState('결과 (긴 글)'); showResult(LONG); }
+      else { window.prototypeShell.setState('결과 (짧은 글)'); showResult({ ...SHORT, url: v }); }
+    }, 1100);
+  }
+
+  const isLong = () => data === LONG;
+  function promptText() {
+    if (!prompt) return '';
+    return prompt === '__custom' ? $('custom-text').value.trim() : prompt;
+  }
+
+  $('go').onclick = convert;
+  url.addEventListener('input', () => { setHelp('웹 페이지 주소를 붙여넣으면 본문만 Markdown으로 바꿔 드립니다.'); syncInput(); });
+  url.addEventListener('keydown', e => { if (e.key === 'Enter' && !$('go').disabled) convert(); });
+  $('clear').onclick = () => { reset(); window.prototypeShell.setState('Default'); url.focus(); };
+
+  $('chips').addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    const same = b.getAttribute('aria-pressed') === 'true';
+    document.querySelectorAll('#chips .chip').forEach(c => c.setAttribute('aria-pressed', 'false'));
+    prompt = same ? null : b.dataset.p;
+    if (!same) b.setAttribute('aria-pressed', 'true');
+    $('custom').hidden = prompt !== '__custom';
+    if (prompt === '__custom') $('custom-text').focus();
+    $('handoff').hidden = true;
+  });
+
+  $('copy').onclick = () => { toast('Markdown 전체를 복사했습니다'); };
+  $('dl').onclick = () => { toast((data ? data.title : 'document') + '.md 파일을 내려받았습니다'); };
+  function open(name) {
+    if (isLong()) { $('handoff-title').textContent = name + ' 탭을 열었습니다. 붙여넣기만 하면 됩니다'; $('handoff').hidden = false; toast('프롬프트와 본문 전체를 복사했습니다'); }
+    else { $('handoff').hidden = true; toast(name + '가 새 탭에서 열렸습니다 (프롬프트가 채워진 채로)'); }
+  }
+  $('chatgpt').onclick = () => open('ChatGPT');
+  $('claude').onclick = () => open('Claude');
+
+  // theme: product toggle drives the shell's theme switch
+  const darkNow = () => document.body.classList.contains('sh-theme-dark');
+  function themeIcon() { $('theme-btn').innerHTML = darkNow() ? ic.sun : ic.moon; }
+  $('theme-btn').onclick = () => { document.querySelector('#sh-theme button[data-theme="' + (darkNow() ? 'light' : 'dark') + '"]').click(); themeIcon(); };
+  document.querySelectorAll('#sh-theme button').forEach(b => b.addEventListener('click', () => setTimeout(themeIcon)));
+  addEventListener('keydown', e => { if (e.key === 't') setTimeout(themeIcon); });
+  themeIcon();
+
+  // shell state presets
+  const FILL = { '변환 중': SHORT, '결과 (짧은 글)': SHORT, '결과 (긴 글)': LONG };
+  function applyPreset(name) {
+    reset();
+    if (name === 'Default') return;
+    if (name === '잘못된 URL') { url.value = 'feedme.example'; syncInput(); setHelp('http:// 또는 https://로 시작하는 올바른 주소를 입력해 주세요.', true); return; }
+    const src = FILL[name] || { url: name === '본문 없음' ? 'https://app.example.com/spa-dashboard' : 'https://slow.example.com/fail-article' };
+    url.value = src.url; syncInput();
+    if (name === '변환 중') loading();
+    else if (FILL[name]) showResult(FILL[name]);
+    else showError(name === '본문 없음' ? 'empty' : 'fetch');
+  }
+  document.getElementById('sh-state').addEventListener('change', e => applyPreset(e.target.value));
+  document.getElementById('sh-screen').addEventListener('change', () => reset());
+  reset();
+})();
+</script>

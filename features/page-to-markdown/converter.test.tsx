@@ -235,3 +235,35 @@ describe("내보내기 (수용 기준 6~9, 11)", () => {
     expect(screen.getByRole("article").querySelector("header button")).toBeNull();
   });
 });
+
+describe("저장 동작 (저장 spec 수용 기준 1, 5, 9)", () => {
+  async function convertAndWait(ui: React.ReactElement) {
+    render(ui);
+    await convert(respond(200, page));
+    await screen.findByRole("heading", { name: page.title });
+  }
+
+  test("비로그인이면 저장 버튼 없이 로그인 안내가 보인다", async () => {
+    await convertAndWait(<Converter />);
+    expect(screen.queryByRole("button", { name: "저장" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "로그인" })).toHaveAttribute("href", "/auth/login");
+  });
+
+  test("로그인 상태에서 저장하면 변환 결과로 onSave가 호출되고 저장됨으로 바뀐다", async () => {
+    const onSave = vi.fn(async () => ({ ok: true }));
+    await convertAndWait(<Converter signedIn onSave={onSave} />);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await screen.findByRole("button", { name: "저장했습니다" });
+    expect(onSave).toHaveBeenCalledWith(page);
+  });
+
+  test("저장이 실패하면 안내가 나오고 결과 카드는 그대로 남는다", async () => {
+    const { toast } = await import("sonner");
+    const onSave = vi.fn(async () => ({ ok: false }));
+    await convertAndWait(<Converter signedIn onSave={onSave} />);
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "저장" })).toBeEnabled();
+    expect(screen.getByRole("heading", { name: page.title })).toBeInTheDocument();
+  });
+});

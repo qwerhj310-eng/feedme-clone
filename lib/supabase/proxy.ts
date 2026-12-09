@@ -26,12 +26,13 @@ export async function updateSession(request: NextRequest) {
   // Do not run code between createServerClient and getClaims(); it refreshes the session cookies.
   const { data } = await supabase.auth.getClaims();
 
-  // Only /settings requires a signed-in user.
-  if (!data?.claims && request.nextUrl.pathname.startsWith("/settings")) {
+  // /settings and /articles require a signed-in user.
+  const { pathname } = request.nextUrl;
+  if (!data?.claims && (pathname.startsWith("/settings") || pathname.startsWith("/articles"))) {
     const url = request.nextUrl.clone();
     url.pathname = "/auth/login";
     url.search = "";
-    url.searchParams.set("next", request.nextUrl.pathname);
+    url.searchParams.set("next", pathname);
     return NextResponse.redirect(url);
   }
 
